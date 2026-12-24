@@ -24,6 +24,88 @@ g++ main.o -o prog_fail      # 실패: undefined reference to `greet()'
 | 라이브러리를 고치면 | 다시 링크해야 반영 | 다음 실행부터 반영 |
 | 실행할 때 라이브러리가 없으면 | 실행됨 | 실행 안 됨 |
 
+## 다이어그램
+
+### 공통: main.cpp 컴파일
+
+```
+main.cpp ──[ g++ -c main.cpp -o main.o ]──> main.o
+                                            main()  : 있음
+                                            greet() : 빈칸 (U)
+```
+
+이 빈칸을 채우는 방식이 정적과 동적에서 다르다.
+
+### 정적 라이브러리
+
+```
+greet.cpp
+   │
+   │  g++ -c greet.cpp -o greet.o         컴파일
+   ▼
+greet.o
+   │
+   │  ar rcs libgreet.a greet.o           .o를 묶기
+   ▼
+libgreet.a      main.o
+   │              │
+   └──────┬───────┘
+          │  g++ main.o libgreet.a -o prog_static     링크
+          ▼
+   prog_static
+   ┌─────────────────┐
+   │ main()  code    │
+   │ greet() code    │  <── 복사되어 들어옴
+   └─────────────────┘
+
+실행: ./prog_static ──> 안에 있는 greet() 실행 (libgreet.a는 필요 없음)
+```
+
+### 동적 라이브러리
+
+```
+greet.cpp
+   │
+   │  g++ -shared -fPIC greet.cpp -o libgreet.so     컴파일 + .so 만들기
+   ▼
+libgreet.so     main.o
+   │              │
+   └──────┬───────┘
+          │  g++ main.o ./libgreet.so -o prog_shared     링크
+          ▼
+   prog_shared
+   ┌─────────────────────────┐
+   │ main()  code            │
+   │ greet() : (empty)       │
+   │ NEEDED: ./libgreet.so   │  <── 이름만 적힘
+   └─────────────────────────┘
+
+실행: ./prog_shared ──> NEEDED 확인 ──> libgreet.so 열기 ──> 그 안의 greet() 실행
+                                             │
+                                             └─ 파일이 없으면 실행 실패
+```
+
+### 라이브러리만 hello 3으로 바꿨을 때
+
+```
+정적   libgreet.a  [hello 3]     prog_static [hello 2]  ──> "hello 2"
+                                 예전에 복사한 코드를 그대로 가지고 있음
+
+동적   libgreet.so [hello 3] <── prog_shared [이름만]   ──> "hello 3"
+                                 실행할 때 새 파일을 읽음
+```
+
+### 확인 명령어가 보는 곳
+
+```
+   prog_shared
+   ┌─────────────────────────┐
+   │ greet() : (empty)       │ <── nm -C        함수가 안에 있나? (T 있음 / U 없음)
+   │ NEEDED: ./libgreet.so   │ <── readelf -d   어떤 이름이 적혀 있나?
+   └────────────┬────────────┘
+                └──> libgreet.so ?  <── ldd      그 파일이 지금 찾아지나?
+```
+
 ## 실습
 
 ### 1. 두 방식으로 빌드
